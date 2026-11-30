@@ -6,6 +6,10 @@ A free, scheduled GitHub Action that probes the public [iptv-org](https://github
 - **Self-healing:** regenerated each run, keyed by iptv-org channel id, streak `K=2` with instant reset on any alive run and on catalog re-entry. The list is a regenerated snapshot, never an append-only blacklist.
 - **Observability + tripwire:** `status.json` carries the alive/dead/inconclusive rates; if `inconclusiveRate >= 0.50` the run keeps the last-good `dead.json` (the probe vantage is degraded).
 
+## Where it's used
+
+[PixelPlay](https://www.srstech.in/pixelplay), an IPTV player for iPhone and iPad, reads `dead.json` so that public-catalog channels known to be offline sink to the bottom of the list and carry a badge. The same team runs a free [IPTV playlist checker](https://www.srstech.in/pixelplay/health-check/) that tests every channel in your own M3U link or Xtream Codes login from the browser, with no signup.
+
 > [!IMPORTANT]
 > **This repo must stay public.** Not a preference: the pipeline stops if it goes private.
 >
