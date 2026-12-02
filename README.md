@@ -2,7 +2,7 @@
 
 A free, scheduled GitHub Action that probes the public [iptv-org](https://github.com/iptv-org/iptv) catalog and publishes a self-healing `dead.json` known-dead channel list to GitHub Pages. Any downstream consumer can read it to deprioritize or hide globally-dead channels.
 
-- **Only globally-fatal signals list a channel** (DNS/refused/TLS/404/410/5xx + HLS first-segment-404). 403/451/429/timeouts are inconclusive and never listed — this sidesteps single-IP geo-blindness.
+- **Only globally-fatal signals list a channel** (DNS/refused/TLS/404/410/5xx + HLS first-segment-404). 403/451/429/timeouts are inconclusive and never listed in `deadProviderIDs` — this sidesteps single-IP geo-blindness. 403/451/456 on 3 runs in a row feed the separate `regionLockedProviderIDs` list instead.
 - **Self-healing:** regenerated each run, keyed by iptv-org channel id, streak `K=2` with instant reset on any alive run and on catalog re-entry. The list is a regenerated snapshot, never an append-only blacklist.
 - **Observability + tripwire:** `status.json` carries the alive/dead/inconclusive rates; if `inconclusiveRate >= 0.50` the run keeps the last-good `dead.json` (the probe vantage is degraded).
 
@@ -21,8 +21,8 @@ A free, scheduled GitHub Action that probes the public [iptv-org](https://github
 
 ## Artifacts (served by GitHub Pages)
 
-- **`dead.json`** — `{ "schemaVersion": 1, "generatedAt": "<ISO8601>", "deadProviderIDs": ["<id>", …] }`. The ids are **raw iptv-org channel ids** (e.g. `cnn.us`) — the same ids iptv-org uses in `streams.json`/`channels.json`. A consumer matches them against its own catalog.
-- **`status.json`** — per-run metrics: `{ generatedAt, sampled, aliveRate, deadRate, inconclusiveRate, segmentFalseAliveRate, lowConfidence }`.
+- **`dead.json`** — `{ "schemaVersion": 1, "generatedAt": "<ISO8601>", "deadProviderIDs": ["<id>", …] }`. The ids are **raw iptv-org channel ids** (e.g. `cnn.us`) — the same ids iptv-org uses in `streams.json`/`channels.json`. A consumer matches them against its own catalog. Optional `regionLockedProviderIDs: [{ "id": "<id>", "countries": ["GB", "IE"] }]` lists channels that answered 403/451/456 on 3 runs in a row, with their home countries (ISO 3166-1 alpha-2, from iptv-org metadata). It never includes a channel already in `deadProviderIDs`, and is omitted when the iptv-org metadata could not be fetched that run. A channel whose iptv-org broadcast area has an `r/` or any other unknown prefix is never published as region-locked.
+- **`status.json`** — per-run metrics: `{ generatedAt, sampled, aliveRate, deadRate, inconclusiveRate, segmentFalseAliveRate, lowConfidence, regionLockedCount, homesFetched }`.
 
 ## Setup (one-time, manual)
 

@@ -1,5 +1,6 @@
 import { describe, it, expect } from "vitest";
-import { groupByChannel, fetchJson } from "../src/catalog";
+import { groupByChannel, fetchJson, fetchHomeIndex } from "../src/catalog";
+import { homeCountriesFor } from "../src/home";
 import type { Stream } from "../src/types";
 import type { FetchFn } from "../src/probe";
 
@@ -34,5 +35,28 @@ describe("fetchJson retry/backoff (injected sleep keeps the test instant)", () =
   });
   it("throws after 4 failed attempts (persistent 429)", async () => {
     await expect(fetchJson("u", seqFetch([429]), noSleep)).rejects.toThrow();
+  });
+});
+
+describe("fetchHomeIndex", () => {
+  const noSleep = async () => {};
+  function mock(data: { channels: unknown; feeds: unknown }, feedsStatus = 200): FetchFn {
+    return async (url: string) => {
+      const isFeeds = url.endsWith("/feeds.json");
+      const status = isFeeds ? feedsStatus : 200;
+      return { status, url, text: async () => JSON.stringify(isFeeds ? data.feeds : data.channels) };
+    };
+  }
+  it("builds the home index from channels.json and feeds.json", async () => {
+    const idx = await fetchHomeIndex(mock({ channels: [{ id: "BBCOne.uk", country: "UK" }], feeds: [{ channel: "BBCOne.uk", broadcast_area: ["c/IE"] }] }), noSleep);
+    expect(idx).not.toBeNull();
+    expect(homeCountriesFor("BBCOne.uk", idx!)).toEqual(["GB", "IE"]);
+  });
+  it("fails open to null when feeds.json keeps failing", async () => {
+    expect(await fetchHomeIndex(mock({ channels: [], feeds: [] }, 404), noSleep)).toBeNull();
+  });
+  it("fails open to null when a body is not valid JSON", async () => {
+    const bad: FetchFn = async (url: string) => ({ status: 200, url, text: async () => "<html>" });
+    expect(await fetchHomeIndex(bad, noSleep)).toBeNull();
   });
 });
