@@ -1,5 +1,5 @@
 import type { Stream, Verdict, SegmentVerdict } from "./types";
-import { classifyStatus, classifyError, classifyBody, combine, looksLikeSoftError } from "./classify";
+import { classifyStatus, classifyError, classifyBody, combine, looksLikeSoftError, LOCK_STATUSES } from "./classify";
 import { firstURI } from "./manifest";
 
 export const VLC_UA = "VLC/3.0.18 LibVLC/3.0.18";
@@ -14,6 +14,7 @@ export type FetchFn = (url: string, init?: { headers?: Record<string, string> })
 export interface StreamResult {
   verdict: Verdict;
   segment?: SegmentVerdict; // present when a manifest segment hop ran
+  manifestStatus?: number; // HTTP status of the stream URL itself; absent when the fetch threw
 }
 
 function headersFor(stream: Stream): Record<string, string> {
@@ -33,15 +34,16 @@ async function classifyResponse(
   headers: Record<string, string>,
 ): Promise<StreamResult> {
   const status = classifyStatus(resp.status);
-  if (status !== "CHECK_BODY") return { verdict: status };
+  const manifestStatus = resp.status;
+  if (status !== "CHECK_BODY") return { verdict: status, manifestStatus };
   let body = "";
-  try { body = await resp.text(); } catch { return { verdict: "INCONCLUSIVE" }; }
+  try { body = await resp.text(); } catch { return { verdict: "INCONCLUSIVE", manifestStatus }; }
   const hasExtM3U = /#EXTM3U/.test(body);
   if (!hasExtM3U) {
-    return { verdict: classifyBody(isM3U8Url, false, undefined, looksLikeSoftError(body)) };
+    return { verdict: classifyBody(isM3U8Url, false, undefined, looksLikeSoftError(body)), manifestStatus };
   }
   const segment = await segmentHop(body, resp.url, fetchFn, headers);
-  return { verdict: classifyBody(true, true, segment), segment };
+  return { verdict: classifyBody(true, true, segment), segment, manifestStatus };
 }
 
 /** Returns 'ok' | 'dead' | 'na' (na = blocked/unparseable, not a false-alive). */
@@ -87,17 +89,23 @@ export async function probeStream(stream: Stream, fetchFn: FetchFn): Promise<Str
   return classifyResponse(resp, isM3U8(stream.url), fetchFn, headers);
 }
 
+/** True when every probed stream answered a lock status at the manifest and none was alive. */
+export function isLockRun(results: StreamResult[]): boolean {
+  return results.length > 0
+    && results.every((r) => r.verdict !== "ALIVE" && r.manifestStatus !== undefined && LOCK_STATUSES.has(r.manifestStatus));
+}
+
 /** Probe up to maxStreams of a channel; combine alive>inconclusive>dead. */
 export async function probeChannel(
   streams: Stream[],
   fetchFn: FetchFn,
   maxStreams = 3,
-): Promise<{ verdict: Verdict; segment?: SegmentVerdict }> {
+): Promise<{ verdict: Verdict; segment?: SegmentVerdict; lockRun: boolean }> {
   const picked = streams.slice(0, maxStreams);
   const results = await Promise.all(picked.map((s) => probeStream(s, fetchFn)));
   const verdict = combine(results.map((r) => r.verdict));
   const segment = results.find((r) => r.segment === "dead")?.segment
     ?? results.find((r) => r.segment === "ok")?.segment
     ?? results.find((r) => r.segment)?.segment;
-  return { verdict, segment };
+  return { verdict, segment, lockRun: isLockRun(results) };
 }
