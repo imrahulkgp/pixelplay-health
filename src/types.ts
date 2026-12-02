@@ -10,6 +10,7 @@ export interface Stream {
 
 export interface ChannelState {
   failStreak: number;
+  lockStreak?: number; // consecutive region-lock runs; missing reads as 0
   lastChecked: string; // ISO 8601
   lastSeen: string; // ISO 8601
 }
