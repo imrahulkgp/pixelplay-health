@@ -46,11 +46,29 @@ describe("home countries", () => {
     expect(homeCountriesFor("Baz.de", idx)).toEqual(["DE"]);
   });
   it("lowercase areas are accepted", () => {
-    const idx = buildHomeIndex([], [{ channel: "A", broadcast_area: ["c/gb"] }]);
-    expect(homeCountriesFor("A", idx)).toEqual(["GB"]);
+    const idx = buildHomeIndex([{ id: "A.gb", country: "GB" }], [{ channel: "A.gb", broadcast_area: ["c/gb"] }]);
+    expect(homeCountriesFor("A.gb", idx)).toEqual(["GB"]);
   });
   it("invalid area codes give null, not WIDE", () => {
     expect(countryFromBroadcastArea("c/XK")).toBeNull();
     expect(countryFromBroadcastArea("ct/USNYC")).toBe("US");
+  });
+  it("does not publish a channel whose own country is invalid", () => {
+    const idx = buildHomeIndex([{ id: "TVArta.xk", country: "XK" }],
+      [{ channel: "TVArta.xk", broadcast_area: ["c/RS", "c/XK"] }]);
+    expect(homeCountriesFor("TVArta.xk", idx)).toEqual([]);
+    const own = buildHomeIndex([{ id: "TVArta.xk", country: "XK" }], [{ channel: "TVArta.xk", broadcast_area: ["c/RS"] }]);
+    expect(homeCountriesFor("TVArta.xk", own)).toEqual([]);
+    expect(homeCountriesFor("Nope.xk", buildHomeIndex([], []))).toEqual([]);
+  });
+  it("an invalid code under a known area prefix blocks publication", () => {
+    for (const a of ["c/XK", "s/XK-01", "ct/XKPRN"]) {
+      const idx = buildHomeIndex([{ id: "A.rs", country: "RS" }], [{ channel: "A.rs", broadcast_area: ["c/RS", a] }]);
+      expect(homeCountriesFor("A.rs", idx)).toEqual([]);
+    }
+  });
+  it("buildHomeIndex skips null or malformed entries", () => {
+    const idx = buildHomeIndex([null as any, { id: "A.us", country: "US" }, {} as any], [null as any]);
+    expect(homeCountriesFor("A.us", idx)).toEqual(["US"]);
   });
 });

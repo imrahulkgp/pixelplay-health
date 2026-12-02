@@ -33,6 +33,7 @@ function idSuffixCountry(id: string): string | null {
 export function buildHomeIndex(channels: IptvChannel[], feeds: IptvFeed[]): HomeIndex {
   const countryOf = new Map<string, string | null>();
   for (const ch of channels) {
+    if (!ch || typeof ch.id !== "string") continue;
     const given = typeof ch.country === "string" && ch.country.trim() !== "";
     // Present but invalid (e.g. XK) stays null: not published. Empty falls back to the id suffix.
     countryOf.set(ch.id, given ? toIsoAlpha2(ch.country) : idSuffixCountry(ch.id));
@@ -51,15 +52,11 @@ export function homeCountriesFor(id: string, index: HomeIndex): string[] {
   const out = new Set<string>();
   for (const area of index.areasOf.get(id) ?? []) {
     const c = countryFromBroadcastArea(area);
-    if (c === "WIDE") return [];
-    if (c) out.add(c);
+    if (c === "WIDE" || c === null) return []; // regional, unknown or invalid evidence blocks publication
+    out.add(c);
   }
-  const own = index.countryOf.get(id);
-  if (own) {
-    out.add(own);
-  } else if (!index.countryOf.has(id)) {
-    const fromId = idSuffixCountry(id);
-    if (fromId) out.add(fromId);
-  }
+  const own = index.countryOf.has(id) ? index.countryOf.get(id) : idSuffixCountry(id);
+  if (!own) return []; // own country invalid (or no valid id suffix): not published
+  out.add(own);
   return [...out].sort();
 }
