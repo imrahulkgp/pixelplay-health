@@ -12,7 +12,7 @@ describe("home countries", () => {
     expect(toIsoAlpha2("UK")).toBe("GB");
     expect(toIsoAlpha2(" uk ")).toBe("GB");
     const idx = buildHomeIndex([{ id: "BBCOne.uk", country: "UK" }], [{ channel: "BBCOne.uk", broadcast_area: ["c/UK"] }]);
-    expect(homeCountriesFor("BBCOne.uk", idx)).toEqual(["GB"]);
+    expect(homeCountriesFor("BBCOne.uk", idx)).toEqual(["GB", "GG", "GI", "IM", "JE"]);
   });
   it("invalid codes are dropped", () => {
     expect(toIsoAlpha2("XK")).toBeNull();
@@ -23,7 +23,7 @@ describe("home countries", () => {
   it("feed areas add countries: c/, s/, ct/", () => {
     const idx = buildHomeIndex([{ id: "BBCOne.uk", country: "UK" }],
       [{ channel: "BBCOne.uk", broadcast_area: ["c/IE", "s/GB-SCT", "ct/GBLON"] }]);
-    expect(homeCountriesFor("BBCOne.uk", idx)).toEqual(["GB", "IE"]);
+    expect(homeCountriesFor("BBCOne.uk", idx)).toEqual(["GB", "GG", "GI", "IE", "IM", "JE"]);
   });
   it("sorted and de-duplicated", () => {
     const idx = buildHomeIndex([{ id: "A.us", country: "US" }],
@@ -41,13 +41,13 @@ describe("home countries", () => {
   });
   it("the id suffix is used only when channels.json has no country", () => {
     const idx = buildHomeIndex([{ id: "Foo.uk", country: null }, { id: "Bar.uk", country: "US" }], []);
-    expect(homeCountriesFor("Foo.uk", idx)).toEqual(["GB"]);
+    expect(homeCountriesFor("Foo.uk", idx)).toEqual(["GB", "GG", "GI", "IM", "JE"]);
     expect(homeCountriesFor("Bar.uk", idx)).toEqual(["US"]);
     expect(homeCountriesFor("Baz.de", idx)).toEqual(["DE"]);
   });
   it("lowercase areas are accepted", () => {
     const idx = buildHomeIndex([{ id: "A.gb", country: "GB" }], [{ channel: "A.gb", broadcast_area: ["c/gb"] }]);
-    expect(homeCountriesFor("A.gb", idx)).toEqual(["GB"]);
+    expect(homeCountriesFor("A.gb", idx)).toEqual(["GB", "GG", "GI", "IM", "JE"]);
   });
   it("invalid area codes give null, not WIDE", () => {
     expect(countryFromBroadcastArea("c/XK")).toBeNull();
@@ -70,5 +70,12 @@ describe("home countries", () => {
   it("buildHomeIndex skips null or malformed entries", () => {
     const idx = buildHomeIndex([null as any, { id: "A.us", country: "US" }, {} as any], [null as any]);
     expect(homeCountriesFor("A.us", idx)).toEqual(["US"]);
+  });
+  it("dependent territories count as home when the parent is a home country", () => {
+    const fr = homeCountriesFor("A.fr", buildHomeIndex([{ id: "A.fr", country: "FR" }], []));
+    expect(fr).toEqual(["BL", "FR", "GF", "GP", "MF", "MQ", "NC", "PF", "PM", "RE", "WF", "YT"]);
+    const multi = homeCountriesFor("B.de", buildHomeIndex([{ id: "B.de", country: "DE" }], [{ channel: "B.de", broadcast_area: ["c/NL", "c/NO"] }]));
+    expect(multi).toEqual(["AW", "BQ", "CW", "DE", "NL", "NO", "SJ", "SX"]);
+    expect(homeCountriesFor("C.de", buildHomeIndex([{ id: "C.de", country: "DE" }], []))).toEqual(["DE"]);
   });
 });

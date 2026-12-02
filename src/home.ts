@@ -48,6 +48,18 @@ export function buildHomeIndex(channels: IptvChannel[], feeds: IptvFeed[]): Home
   return { countryOf, areasOf };
 }
 
+/** Dependent territories count as home: a channel homed on the parent is expected to serve them. */
+export const TERRITORIES: Readonly<Record<string, readonly string[]>> = {
+  FR: ["RE", "GP", "MQ", "GF", "YT", "PM", "BL", "MF", "NC", "PF", "WF"],
+  GB: ["JE", "GG", "IM", "GI"],
+  DK: ["FO", "GL"],
+  NL: ["AW", "CW", "SX", "BQ"],
+  NO: ["SJ"],
+  AU: ["CX", "CC", "NF"],
+  NZ: ["CK", "NU", "TK"],
+  FI: ["AX"],
+};
+
 export function homeCountriesFor(id: string, index: HomeIndex): string[] {
   const out = new Set<string>();
   for (const area of index.areasOf.get(id) ?? []) {
@@ -58,5 +70,6 @@ export function homeCountriesFor(id: string, index: HomeIndex): string[] {
   const own = index.countryOf.has(id) ? index.countryOf.get(id) : idSuffixCountry(id);
   if (!own) return []; // own country invalid (or no valid id suffix): not published
   out.add(own);
+  for (const parent of [...out]) for (const t of TERRITORIES[parent] ?? []) out.add(t);
   return [...out].sort();
 }

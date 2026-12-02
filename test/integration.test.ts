@@ -120,7 +120,7 @@ describe("region-locked", () => {
   it("a 403 channel is listed on the third run, not the second", async () => {
     const rs = await runDays(["403", "403", "403"]);
     expect(rs[1]!.dead.regionLockedProviderIDs).toEqual([]);
-    expect(rs[2]!.dead.regionLockedProviderIDs).toEqual([{ id: "BBCOne.uk", countries: ["GB"] }]);
+    expect(rs[2]!.dead.regionLockedProviderIDs).toEqual([{ id: "BBCOne.uk", countries: ["GB", "GG", "GI", "IM", "JE"] }]);
     expect(rs[2]!.metrics.regionLockedCount).toBe(1);
     expect(rs[2]!.publishDead).toBe(true);
   });

@@ -30,7 +30,7 @@ describe("buildDeadJson", () => {
     const out = buildDeadJson(state, new Date("2026-12-02T03:00:00Z"), undefined, homes);
     expect(out.deadProviderIDs).toEqual(["Both.fr"]);
     expect(out.regionLockedProviderIDs).toEqual([
-      { id: "BBCOne.uk", countries: ["GB", "IE"] },
+      { id: "BBCOne.uk", countries: ["GB", "GG", "GI", "IE", "IM", "JE"] },
       { id: "ZDF.de", countries: ["DE"] },
     ]);
     expect(out.schemaVersion).toBe(1);
