@@ -21,4 +21,8 @@ describe("computeMetrics", () => {
     expect(m.inconclusiveRate).toBeGreaterThanOrEqual(INCONCLUSIVE_TRIPWIRE);
     expect(m.lowConfidence).toBe(true);
   });
+  it("carries the region-locked count, default 0", () => {
+    expect(computeMetrics(["ALIVE"], 0, 0, new Date(), 7).regionLockedCount).toBe(7);
+    expect(computeMetrics(["ALIVE"], 0, 0).regionLockedCount).toBe(0);
+  });
 });

@@ -6,6 +6,7 @@ import { updateChannel, prune, CADENCE_MS } from "./streak";
 import { buildDeadJson, type DeadJson } from "./artifacts";
 import { computeMetrics, type Metrics } from "./metrics";
 import { pool } from "./pool";
+import type { HomeIndex } from "./home";
 
 // Default 40, the de-risk-spike-validated level (~27% inconclusive). A dry-run measured that
 // conc 80 self-inflicts mass timeouts from a constrained vantage (timeouts 64→501 on the same
@@ -47,6 +48,7 @@ export interface RunProbeOptions {
   concurrency?: number;
   deadlineMs?: number;
   clock?: () => number;
+  homes?: HomeIndex | null;
 }
 
 export async function runProbe(
@@ -87,8 +89,8 @@ export async function runProbe(
 
   for (const p of probed) {
     if (!p) { skipped++; continue; } // soft deadline hit -- carry forward prevState as-is
-    const { id, verdict, segment } = p;
-    nextState[id] = updateChannel(prevState[id], verdict, now, CADENCE_MS);
+    const { id, verdict, segment, lockRun } = p;
+    nextState[id] = updateChannel(prevState[id], verdict, now, CADENCE_MS, lockRun);
     outcomes.push(verdict);
     // segmentFalseAlive counts manifests that were 2xx/ALIVE but whose first segment was
     // hard-dead — i.e. a "false alive" the manifest-only check would have missed.
@@ -101,7 +103,7 @@ export async function runProbe(
   if (skipped > 0) console.log(`[probe] soft deadline reached: ${skipped}/${ids.length} channels not probed this run (state carried forward)`);
 
   const pruned = prune(nextState, now);
-  const metrics = computeMetrics(outcomes, segmentChecked, segmentFalseAlive, now);
-  const dead = buildDeadJson(pruned, now);
+  const dead = buildDeadJson(pruned, now, undefined, opts.homes ?? null);
+  const metrics = computeMetrics(outcomes, segmentChecked, segmentFalseAlive, now, dead.regionLockedProviderIDs?.length ?? 0);
   return { state: pruned, dead, metrics, publishDead: !metrics.lowConfidence };
 }
