@@ -1,5 +1,6 @@
 import { describe, it, expect } from "vitest";
-import { probeStream, type FetchFn } from "../src/probe";
+import { probeStream, probeChannel, isLockRun, type FetchFn } from "../src/probe";
+import type { Stream } from "../src/types";
 
 const MASTER = `#EXTM3U
 #EXT-X-STREAM-INF:BANDWIDTH=800000
@@ -147,5 +148,78 @@ describe("soft 404s (2xx carrying an error string)", () => {
     });
     const r = await probeStream({ url: `${base}/index.m3u8` } as any, fetchFn);
     expect(r.verdict).toBe("DEAD_SIGNAL");
+  });
+});
+
+describe("probeChannel lockRun", () => {
+  const s = (url: string): Stream => ({ channel: "x", url });
+  type Entry = { status: number; body?: string } | { throws: string; code?: string };
+  function table(t: Record<string, Entry>): FetchFn {
+    return async (url: string) => {
+      const r = t[url];
+      if (!r) { const e: any = new Error("dns"); e.cause = { code: "ENOTFOUND" }; throw e; }
+      if ("throws" in r) {
+        const e: any = new Error(r.throws); e.name = r.throws;
+        if (r.code) e.cause = { code: r.code };
+        throw e;
+      }
+      return { status: r.status, url, text: async () => r.body ?? "" };
+    };
+  }
+  const A = "https://h/1.m3u8", B = "https://h/2.m3u8", C = "https://h/3.m3u8", D = "https://h/4.m3u8";
+
+  it("all probed streams 403/451/456 at the manifest -> lockRun", async () => {
+    const f = table({ [A]: { status: 403 }, [B]: { status: 451 }, [C]: { status: 456 } });
+    const r = await probeChannel([s(A), s(B), s(C)], f);
+    expect(r.verdict).toBe("INCONCLUSIVE");
+    expect(r.lockRun).toBe(true);
+  });
+  it("a 403 mixed with a 429 is not a lock run", async () => {
+    const r = await probeChannel([s(A), s(B)], table({ [A]: { status: 403 }, [B]: { status: 429 } }));
+    expect(r.lockRun).toBe(false);
+  });
+  it("a 403 mixed with a timeout is not a lock run", async () => {
+    const r = await probeChannel([s(A), s(B)], table({ [A]: { status: 403 }, [B]: { throws: "TimeoutError" } }));
+    expect(r.lockRun).toBe(false);
+  });
+  it("a 403 mixed with a reset is not a lock run", async () => {
+    const r = await probeChannel([s(A), s(B)], table({ [A]: { status: 403 }, [B]: { throws: "Error", code: "ECONNRESET" } }));
+    expect(r.lockRun).toBe(false);
+  });
+  it("a 403 mixed with a dead signal is not a lock run", async () => {
+    const r = await probeChannel([s(A), s(B)], table({ [A]: { status: 403 }, [B]: { status: 404 } }));
+    expect(r.lockRun).toBe(false);
+  });
+  it("a 403 mixed with an alive stream is ALIVE, not a lock run", async () => {
+    const r = await probeChannel([s(A), s(B)], table({
+      [A]: { status: 403 },
+      [B]: { status: 200, body: MEDIA },
+      "https://h/seg0.ts": { status: 200 },
+    }));
+    expect(r.verdict).toBe("ALIVE");
+    expect(r.lockRun).toBe(false);
+  });
+  it("all 429 is not a lock run", async () => {
+    const r = await probeChannel([s(A), s(B)], table({ [A]: { status: 429 }, [B]: { status: 429 } }));
+    expect(r.lockRun).toBe(false);
+  });
+  it("a 2xx manifest whose segment answers 403 stays ALIVE", async () => {
+    const r = await probeChannel([s(A)], table({ [A]: { status: 200, body: MEDIA }, "https://h/seg0.ts": { status: 403 } }));
+    expect(r.verdict).toBe("ALIVE");
+    expect(r.lockRun).toBe(false);
+  });
+  it("only probed streams count", async () => {
+    const f = table({ [A]: { status: 403 }, [B]: { status: 403 }, [C]: { status: 403 }, [D]: { status: 200, body: MEDIA }, "https://h/seg0.ts": { status: 200 } });
+    const r = await probeChannel([s(A), s(B), s(C), s(D)], f, 3);
+    expect(r.lockRun).toBe(true);
+  });
+  it("no streams is not a lock run", async () => {
+    const r = await probeChannel([], table({}));
+    expect(r.lockRun).toBe(false);
+    expect(isLockRun([])).toBe(false);
+  });
+  it("manifestStatus is recorded on the stream result", async () => {
+    const r = await probeStream(s(A), table({ [A]: { status: 451 } }));
+    expect(r.manifestStatus).toBe(451);
   });
 });

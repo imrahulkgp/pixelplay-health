@@ -1,5 +1,5 @@
 import { readFile, writeFile } from "node:fs/promises";
-import { fetchCatalog } from "./catalog";
+import { fetchCatalog, fetchHomeIndex } from "./catalog";
 import { runProbe } from "./run";
 import { createRealFetch } from "./realFetch";
 import type { StateMap } from "./types";
@@ -26,19 +26,20 @@ async function main(): Promise<void> {
   console.log(`[probe] start ${new Date().toISOString()}`);
   const { streams, blocked } = await fetchCatalog(realFetch);
   console.log(`[probe] catalog: ${streams.length} streams, ${blocked.size} blocked`);
+  const homes = await fetchHomeIndex(realFetch);
   const prevState = await readJson<StateMap>(STATE_PATH, {});
   const now = new Date();
-  const r = await runProbe(streams, blocked, prevState, realFetch, now);
+  const r = await runProbe(streams, blocked, prevState, realFetch, now, { homes });
   console.log(`[probe] runProbe done ${new Date().toISOString()}`);
 
   // status.json always publishes (observability). On a low-confidence run we keep BOTH the
   // last-good dead.json AND the last-good state.json — persisting a degraded-vantage streak map
   // would let a poisoned streak list channels on the next good run, defeating the tripwire.
-  await writeFile(STATUS_PATH, JSON.stringify(r.metrics, null, 2));
+  await writeFile(STATUS_PATH, JSON.stringify({ ...r.metrics, homesFetched: homes !== null }, null, 2));
   if (r.publishDead) {
     await writeFile(STATE_PATH, JSON.stringify(r.state));
     await writeFile(DEAD_PATH, JSON.stringify(r.dead));
-    console.log(`dead.json: ${r.dead.deadProviderIDs.length} dead | inconclusive ${(r.metrics.inconclusiveRate * 100).toFixed(1)}%`);
+    console.log(`dead.json: ${r.dead.deadProviderIDs.length} dead | region-locked ${r.dead.regionLockedProviderIDs?.length ?? "n/a"} | inconclusive ${(r.metrics.inconclusiveRate * 100).toFixed(1)}%`);
   } else {
     console.log(`LOW CONFIDENCE (inconclusive ${(r.metrics.inconclusiveRate * 100).toFixed(1)}%) — kept last-good dead.json + state.json`);
   }

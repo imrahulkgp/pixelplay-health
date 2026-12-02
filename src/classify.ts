@@ -1,5 +1,8 @@
 import type { Verdict, SegmentVerdict } from "./types";
 
+/** Manifest statuses that read as a region/IP lock. 429 and timeouts never count. */
+export const LOCK_STATUSES: ReadonlySet<number> = new Set([403, 451, 456]);
+
 /** Manifest-level status classification. 2xx defers to body+segment. */
 export function classifyStatus(status: number): Verdict | "CHECK_BODY" {
   if (status === 404 || status === 410 || status >= 500) return "DEAD_SIGNAL";

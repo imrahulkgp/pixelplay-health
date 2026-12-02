@@ -10,6 +10,7 @@ export interface Metrics {
   inconclusiveRate: number;
   segmentFalseAliveRate: number;
   lowConfidence: boolean;
+  regionLockedCount: number;
 }
 
 export function computeMetrics(
@@ -17,6 +18,7 @@ export function computeMetrics(
   segmentChecked: number,
   segmentFalseAlive: number,
   now: Date = new Date(),
+  regionLockedCount: number = 0,
 ): Metrics {
   const n = outcomes.length || 1;
   const count = (v: Verdict) => outcomes.filter((o) => o === v).length;
@@ -29,5 +31,6 @@ export function computeMetrics(
     inconclusiveRate,
     segmentFalseAliveRate: segmentChecked ? segmentFalseAlive / segmentChecked : 0,
     lowConfidence: inconclusiveRate >= INCONCLUSIVE_TRIPWIRE,
+    regionLockedCount,
   };
 }

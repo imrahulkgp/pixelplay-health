@@ -2,6 +2,7 @@ import { describe, it, expect } from "vitest";
 import { runProbe } from "../src/run";
 import type { Stream, StateMap } from "../src/types";
 import type { FetchFn } from "../src/probe";
+import { buildHomeIndex } from "../src/home";
 
 const MEDIA = `#EXTM3U\n#EXTINF:6.0,\nseg0.ts`;
 
@@ -84,5 +85,62 @@ describe("runProbe (orchestrator)", () => {
     expect(carried.length).toBe(3);
     for (const s of carried) expect(s).toEqual({ failStreak: expect.any(Number), lastChecked: "2026-06-01T00:00:00.000Z", lastSeen: "2026-06-01T00:00:00.000Z" });
     expect(r.metrics.sampled).toBe(2); // skipped channels don't count toward metrics
+  });
+});
+
+describe("region-locked", () => {
+  const homes = buildHomeIndex([{ id: "BBCOne.uk", country: "UK" }], []);
+  const filler: Stream[] = ["a", "b", "c"].map((n) => ({ channel: `${n}.fr`, url: "https://h/a.m3u8" }));
+  const days = ["2026-12-01", "2026-12-02", "2026-12-03", "2026-12-04"].map((d) => new Date(`${d}T03:00:00Z`));
+  type Beh = "403" | "429" | "timeout" | "alive";
+  const stream = (u: string): Stream => ({ channel: "BBCOne.uk", url: u });
+  function fetchFor(beh: Beh | Beh[]): FetchFn {
+    const behs = Array.isArray(beh) ? beh : [beh];
+    const alive = mockFetch(aliveTable);
+    return async (url: string, ...rest: any[]) => {
+      if (url.startsWith("https://x")) {
+        const b = behs[Number(url.slice("https://x".length, "https://x".length + 1))] ?? behs[0]!;
+        if (b === "alive") return alive("https://h/a.m3u8", ...(rest as []));
+        if (b === "timeout") { const e: any = new Error("t"); e.name = "TimeoutError"; throw e; }
+        return { status: Number(b), url, text: async () => "" };
+      }
+      return alive(url, ...(rest as []));
+    };
+  }
+  async function runDays(plan: (Beh | Beh[])[], urls = ["https://x0/m.m3u8"]) {
+    let state: StateMap = {};
+    const rs = [];
+    for (let i = 0; i < plan.length; i++) {
+      const r = await runProbe([...filler, ...urls.map(stream)], new Set(), state, fetchFor(plan[i]!), days[i]!, { homes });
+      state = r.state;
+      rs.push(r);
+    }
+    return rs;
+  }
+  it("a 403 channel is listed on the third run, not the second", async () => {
+    const rs = await runDays(["403", "403", "403"]);
+    expect(rs[1]!.dead.regionLockedProviderIDs).toEqual([]);
+    expect(rs[2]!.dead.regionLockedProviderIDs).toEqual([{ id: "BBCOne.uk", countries: ["GB", "GG", "GI", "IM", "JE"] }]);
+    expect(rs[2]!.metrics.regionLockedCount).toBe(1);
+    expect(rs[2]!.publishDead).toBe(true);
+  });
+  it("three 429 runs never list it", async () => {
+    const rs = await runDays(["429", "429", "429"]);
+    expect(rs[2]!.dead.regionLockedProviderIDs).toEqual([]);
+    expect(rs[2]!.state["BBCOne.uk"]!.lockStreak).toBe(0);
+  });
+  it("three timeout runs never list it", async () => {
+    const rs = await runDays(["timeout", "timeout", "timeout"]);
+    expect(rs[2]!.dead.regionLockedProviderIDs).toEqual([]);
+    expect(rs[2]!.state["BBCOne.uk"]!.lockStreak).toBe(0);
+  });
+  it("three mixed 403 + 429 runs never list it", async () => {
+    const rs = await runDays([["403", "429"], ["403", "429"], ["403", "429"]], ["https://x0/m.m3u8", "https://x1/m.m3u8"]);
+    expect(rs[2]!.dead.regionLockedProviderIDs).toEqual([]);
+  });
+  it("an ALIVE run between lock runs restarts the count", async () => {
+    const rs = await runDays(["403", "403", "alive", "403"]);
+    expect(rs[3]!.dead.regionLockedProviderIDs).toEqual([]);
+    expect(rs[3]!.state["BBCOne.uk"]!.lockStreak).toBe(1);
   });
 });
