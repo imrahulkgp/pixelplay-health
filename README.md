@@ -2,7 +2,7 @@
 
 A free, scheduled GitHub Action that probes the public [iptv-org](https://github.com/iptv-org/iptv) catalog and publishes a self-healing `dead.json` known-dead channel list to GitHub Pages. Any downstream consumer can read it to deprioritize or hide globally-dead channels.
 
-- **Only globally-fatal signals list a channel** (DNS/refused/TLS/404/410/5xx + HLS first-segment-404). 403/451/429/timeouts are inconclusive and never listed in `deadProviderIDs` — this sidesteps single-IP geo-blindness. 403/451/456 on 3 runs in a row feed the separate `regionLockedProviderIDs` list instead.
+- **Only globally-fatal signals list a channel** (DNS/refused/TLS/404/410/5xx + HLS first-segment-404). 403/451/456/429/timeouts are inconclusive and never listed in `deadProviderIDs` — this sidesteps single-IP geo-blindness. 403/451/456 on 3 runs in a row feed the separate `regionLockedProviderIDs` list instead.
 - **Self-healing:** regenerated each run, keyed by iptv-org channel id, streak `K=2` with instant reset on any alive run and on catalog re-entry. The list is a regenerated snapshot, never an append-only blacklist.
 - **Observability + tripwire:** `status.json` carries the alive/dead/inconclusive rates; if `inconclusiveRate >= 0.50` the run keeps the last-good `dead.json` (the probe vantage is degraded).
 

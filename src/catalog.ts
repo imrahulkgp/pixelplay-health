@@ -37,12 +37,24 @@ export async function fetchCatalog(fetchFn: FetchFn): Promise<{ streams: Stream[
 
 /** Home-country index for region-lock publication. Null on any failure: the probe then leaves
  *  regionLockedProviderIDs out of that run's dead.json (fail open) while the dead list publishes. */
-export async function fetchHomeIndex(fetchFn: FetchFn, sleep: SleepFn = realSleep): Promise<HomeIndex | null> {
+export const HOME_INDEX_MIN_ENTRIES = 10_000;
+
+/** A 200 with a truncated, empty or reshaped reply must not build a weaker index: it reads as a failure. */
+function homeMetadataLooksWhole(channels: unknown, feeds: unknown, minEntries: number): boolean {
+  if (!Array.isArray(channels) || !Array.isArray(feeds)) return false;
+  if (channels.length < minEntries || feeds.length < minEntries) return false;
+  const withCountry = channels.filter((c) => typeof c?.country === "string" && c.country.trim() !== "").length;
+  const withAreas = feeds.filter((f) => Array.isArray(f?.broadcast_area) && f.broadcast_area.length > 0).length;
+  return withCountry * 2 >= channels.length && withAreas * 2 >= feeds.length;
+}
+
+export async function fetchHomeIndex(fetchFn: FetchFn, sleep: SleepFn = realSleep, minEntries: number = HOME_INDEX_MIN_ENTRIES): Promise<HomeIndex | null> {
   try {
     const [channels, feeds] = await Promise.all([
       fetchJson<IptvChannel[]>(`${BASE}/channels.json`, fetchFn, sleep),
       fetchJson<IptvFeed[]>(`${BASE}/feeds.json`, fetchFn, sleep),
     ]);
+    if (!homeMetadataLooksWhole(channels, feeds, minEntries)) throw new Error("channels.json or feeds.json is empty, short or missing expected fields");
     return buildHomeIndex(channels, feeds);
   } catch (e) {
     console.log(`[probe] home index unavailable, region-locked list skipped this run: ${e instanceof Error ? e.message : String(e)}`);
