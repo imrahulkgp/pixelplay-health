@@ -1,0 +1,11 @@
+{
+  "generatedAt": "2027-01-02T10:07:19.744Z",
+  "sampled": 10123,
+  "aliveRate": 0.6963350785340314,
+  "deadRate": 0.11202212782771906,
+  "inconclusiveRate": 0.19164279363824954,
+  "segmentFalseAliveRate": 0.023775626423690206,
+  "lowConfidence": false,
+  "regionLockedCount": 592,
+  "homesFetched": true
+}
